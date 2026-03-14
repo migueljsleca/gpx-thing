@@ -6,6 +6,7 @@
     import {
         assignFilesToFolder,
         deleteFolder,
+        moveFilesToFolderPosition,
         moveFolder,
         setFolderCollapsed,
     } from './folders';
@@ -15,7 +16,7 @@
     } from './folder-dialog.svelte';
     import { clearFolderDrag, folderDrag, startFolderDrag } from './folder-drag.svelte';
     import { clearFileDrag, fileDrag } from './file-drag.svelte';
-    import { triggerFileInput } from '$lib/logic/file-actions';
+    import { loadFiles, triggerFileInput } from '$lib/logic/file-actions';
     import { fileStateCollection } from '$lib/logic/file-state';
     import { settings } from '$lib/logic/settings';
     import { setHiddenOnItems } from '$lib/logic/file-actions';
@@ -46,6 +47,8 @@
     let open = $state(false);
     let isDropTarget = $state(false);
     let folderDropPosition = $state<'before' | 'after' | null>(null);
+    let fileDropTargetId = $state<string | null>(null);
+    let fileDropPosition = $state<'before' | 'after' | null>(null);
     let allHidden = $state(false);
 
     function computeAllHidden(fileIds: string[]) {
@@ -92,6 +95,17 @@
         event.preventDefault();
         event.stopPropagation();
 
+        const droppedFiles = event.dataTransfer?.files;
+        if (droppedFiles && droppedFiles.length > 0) {
+            open = true;
+            isDropTarget = false;
+            folderDropPosition = null;
+            clearFileDropState();
+            clearFileDrag();
+            void loadFiles(droppedFiles, folderId);
+            return;
+        }
+
         if (canDropFolder && draggedFolderId && folderDropPosition) {
             moveFolder(draggedFolderId, folderId, folderDropPosition);
             folderDropPosition = null;
@@ -110,6 +124,8 @@
         assignFilesToFolder(draggedFileIds, folderId);
         isDropTarget = false;
         folderDropPosition = null;
+        fileDropTargetId = null;
+        fileDropPosition = null;
         open = true;
         clearFileDrag();
     }
@@ -123,6 +139,57 @@
         const rect = event.currentTarget.getBoundingClientRect();
         const offsetY = event.clientY - rect.top;
         folderDropPosition = offsetY < rect.height / 2 ? 'before' : 'after';
+    }
+
+    function canDropOnFile(targetFileId: string) {
+        return (
+            draggedFolderId === undefined &&
+            draggedFileIds.length > 0 &&
+            !draggedFileIds.includes(targetFileId)
+        );
+    }
+
+    function updateFileDropPosition(event: DragEvent, targetFileId: string) {
+        if (!event.currentTarget || !(event.currentTarget instanceof HTMLElement)) {
+            fileDropTargetId = null;
+            fileDropPosition = null;
+            return;
+        }
+
+        const rect = event.currentTarget.getBoundingClientRect();
+        const offsetY = event.clientY - rect.top;
+        fileDropTargetId = targetFileId;
+        fileDropPosition = offsetY < rect.height / 2 ? 'before' : 'after';
+    }
+
+    function clearFileDropState() {
+        fileDropTargetId = null;
+        fileDropPosition = null;
+    }
+
+    function handleFileDrop(event: DragEvent, targetFileId: string) {
+        event.preventDefault();
+        event.stopPropagation();
+
+        const droppedFiles = event.dataTransfer?.files;
+        if (droppedFiles && droppedFiles.length > 0) {
+            open = true;
+            clearFileDropState();
+            clearFileDrag();
+            void loadFiles(droppedFiles, folderId);
+            return;
+        }
+
+        if (!canDropOnFile(targetFileId) || !fileDropPosition) {
+            clearFileDropState();
+            clearFileDrag();
+            return;
+        }
+
+        moveFilesToFolderPosition(draggedFileIds, targetFileId, fileDropPosition, folderId);
+        open = true;
+        clearFileDropState();
+        clearFileDrag();
     }
 </script>
 
@@ -199,6 +266,7 @@
                             <GripVertical size="14" />
                         </button>
                         <button
+                            type="button"
                             class="shrink-0"
                             onclick={(event) => {
                                 event.stopPropagation();
@@ -211,9 +279,19 @@
                                 <ChevronRight size="16" />
                             {/if}
                         </button>
-                        <FolderOpen size="16" class="shrink-0" />
-                        <span class="grow truncate text-left select-none">{folder.name}</span>
-                        <span class="text-xs text-muted-foreground shrink-0">{fileIds.length}</span>
+                        <button
+                            type="button"
+                            class="min-w-0 grow flex items-center gap-1 text-left"
+                            onclick={() => {
+                                open = !open;
+                            }}
+                        >
+                            <FolderOpen size="16" class="shrink-0" />
+                            <span class="grow truncate select-none">{folder.name}</span>
+                            <span class="text-xs text-muted-foreground shrink-0">
+                                {fileIds.length}
+                            </span>
+                        </button>
                         <button
                             type="button"
                             class="shrink-0 ml-1 text-muted-foreground hover:text-foreground"
@@ -237,7 +315,39 @@
                             {#each fileIds as fileId (fileId)}
                                 {@const file = $fileStateCollection.get(fileId)}
                                 {#if file}
-                                    <div data-id={fileId}>
+                                    <div
+                                        role="presentation"
+                                        data-id={fileId}
+                                        class="{fileDropTargetId === fileId && fileDropPosition === 'before'
+                                            ? 'ring-1 ring-primary/40 ring-inset border-t-2 border-t-primary'
+                                            : fileDropTargetId === fileId &&
+                                                fileDropPosition === 'after'
+                                              ? 'ring-1 ring-primary/40 ring-inset border-b-2 border-b-primary'
+                                              : ''}"
+                                        ondragenter={(event) => {
+                                            if (!canDropOnFile(fileId)) {
+                                                return;
+                                            }
+                                            event.preventDefault();
+                                            updateFileDropPosition(event, fileId);
+                                        }}
+                                        ondragover={(event) => {
+                                            if (!canDropOnFile(fileId)) {
+                                                return;
+                                            }
+                                            event.preventDefault();
+                                            if (event.dataTransfer) {
+                                                event.dataTransfer.dropEffect = 'move';
+                                            }
+                                            updateFileDropPosition(event, fileId);
+                                        }}
+                                        ondragleave={(event) => {
+                                            if (event.currentTarget === event.target) {
+                                                clearFileDropState();
+                                            }
+                                        }}
+                                        ondrop={(event) => handleFileDrop(event, fileId)}
+                                    >
                                         <FileListNodeStore {file} />
                                     </div>
                                 {/if}

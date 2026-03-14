@@ -1,5 +1,6 @@
 import { get } from 'svelte/store';
 import { settings } from '$lib/logic/settings';
+import { scheduleLocalLibrarySync } from '$lib/local-library-sync';
 
 const { folders, folderOrder, fileFolders, fileOrder } = settings;
 
@@ -47,6 +48,7 @@ export function createFolder(name: string) {
         },
     }));
     folderOrder.update((current) => [...current, id]);
+    scheduleLocalLibrarySync();
     return id;
 }
 
@@ -67,6 +69,7 @@ export function renameFolder(folderId: string, name: string) {
             name: trimmed,
         },
     }));
+    scheduleLocalLibrarySync();
     return true;
 }
 
@@ -86,6 +89,7 @@ export function deleteFolder(folderId: string) {
         });
         return next;
     });
+    scheduleLocalLibrarySync();
 }
 
 export function setFolderCollapsed(folderId: string, collapsed: boolean) {
@@ -102,6 +106,7 @@ export function setFolderCollapsed(folderId: string, collapsed: boolean) {
             },
         };
     });
+    scheduleLocalLibrarySync();
 }
 
 export function assignFilesToFolder(fileIds: string[], folderId?: string) {
@@ -116,6 +121,46 @@ export function assignFilesToFolder(fileIds: string[], folderId?: string) {
         });
         return next;
     });
+    scheduleLocalLibrarySync();
+}
+
+export function moveFilesToFolderPosition(
+    fileIds: string[],
+    targetFileId: string,
+    position: 'before' | 'after',
+    folderId?: string
+) {
+    const movedFileIds = Array.from(new Set(fileIds)).filter((fileId) => fileId !== targetFileId);
+    if (movedFileIds.length === 0) {
+        return;
+    }
+
+    fileOrder.update((current) => {
+        const movedSet = new Set(movedFileIds);
+        const remaining = current.filter((fileId: string) => !movedSet.has(fileId));
+        const moved = current.filter((fileId: string) => movedSet.has(fileId));
+        const targetIndex = remaining.indexOf(targetFileId);
+
+        if (targetIndex === -1) {
+            return current;
+        }
+
+        const insertIndex = position === 'before' ? targetIndex : targetIndex + 1;
+        remaining.splice(insertIndex, 0, ...moved);
+        return remaining;
+    });
+
+    if (folderId !== undefined) {
+        fileFolders.update((current) => {
+            const next = { ...current };
+            movedFileIds.forEach((fileId) => {
+                next[fileId] = folderId;
+            });
+            return next;
+        });
+    }
+
+    scheduleLocalLibrarySync();
 }
 
 export function getFolderFileIds(folderId: string) {
@@ -141,4 +186,5 @@ export function moveFolder(folderId: string, targetFolderId: string, position: '
         next.splice(insertIndex, 0, folderId);
         return next;
     });
+    scheduleLocalLibrarySync();
 }

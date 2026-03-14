@@ -57,12 +57,22 @@
     );
 
     const { treeFileView } = settings;
+    let singleSegmentFile = $derived(
+        node instanceof GPXFile &&
+            item instanceof ListFileItem &&
+            node.trk.length === 1 &&
+            node.trk[0].trkseg.length === 1
+    );
 
     $effect(() => {
         if (collapsible && $treeFileView && $selection.hasAnyChildren(item, false)) {
             collapsible.openNode();
         }
     });
+
+    const onFileLabelClick = () => {
+        collapsible?.toggleNode();
+    };
 </script>
 
 {#if node instanceof Map}
@@ -71,10 +81,19 @@
     <FileListNodeLabel {node} {item} {label} />
 {:else if node instanceof Waypoint}
     <FileListNodeLabel {node} {item} {label} />
+{:else if singleSegmentFile}
+    <FileListNodeLabel {node} {item} {label} />
 {:else if recursive}
     <CollapsibleTreeNode id={item.getId()} bind:this={collapsible}>
         {#snippet trigger()}
-            <FileListNodeLabel {node} {item} {label} />
+            <FileListNodeLabel
+                {node}
+                {item}
+                {label}
+                onPrimaryClick={node instanceof GPXFile && item instanceof ListFileItem
+                    ? onFileLabelClick
+                    : undefined}
+            />
         {/snippet}
         {#snippet content()}
             <div class="ml-4">

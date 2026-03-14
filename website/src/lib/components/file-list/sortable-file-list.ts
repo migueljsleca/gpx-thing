@@ -8,6 +8,7 @@ import { settings } from '$lib/logic/settings';
 import type { GPXFileWithStatistics } from '$lib/logic/statistics-tree';
 import type { AnyGPXTreeElement, GPXTreeElement, Waypoint } from 'gpx';
 import { tick } from 'svelte';
+import { scheduleLocalLibrarySync } from '$lib/local-library-sync';
 
 const { fileOrder } = settings;
 
@@ -236,6 +237,7 @@ export class SortableFileList {
             fileOrder_.some((value, index) => value !== sortableOrder[index])
         ) {
             fileOrder.set(sortableOrder);
+            scheduleLocalLibrarySync();
         }
     }
 

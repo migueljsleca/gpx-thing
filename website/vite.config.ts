@@ -8,6 +8,11 @@ export default defineConfig({
     ssr: {
         noExternal: ['gpx'],
     },
+    server: {
+        watch: {
+            ignored: ['**/static/local-library/**'],
+        },
+    },
     plugins: [
         nodePolyfills({
             globals: {

@@ -54,10 +54,12 @@
         node,
         item,
         label,
+        onPrimaryClick,
     }: {
         node: GPXTreeElement<AnyGPXTreeElement> | Waypoint[] | Waypoint;
         item: ListItem;
         label: string | undefined;
+        onPrimaryClick?: (() => void) | undefined;
     } = $props();
 
     let orientation = getContext<'vertical' | 'horizontal'>('orientation');
@@ -161,6 +163,8 @@
                 : ''} {visuallySelected ? 'bg-[var(--selection)]' : ''}"
             draggable={draggableFile}
             onclick={(event) => {
+                onPrimaryClick?.();
+
                 if (!singleSegmentSelectionItem) {
                     return;
                 }

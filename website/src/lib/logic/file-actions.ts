@@ -104,8 +104,11 @@ export async function loadFiles(list: FileList | File[], folderId?: string) {
     if (folderId) {
         assignFilesToFolder(ids, folderId);
     }
-    selection.selectFileWhenLoaded(ids[0]);
-    boundsManager.fitBoundsOnLoad(ids);
+    if (ids.length > 0) {
+        selection.selectFileWhenLoaded(ids[0]);
+        boundsManager.fitBoundsOnLoad(ids);
+    }
+    return ids;
 }
 
 export async function loadFile(file: File): Promise<GPXFile | null> {

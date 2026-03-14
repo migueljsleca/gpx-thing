@@ -27,6 +27,10 @@
     export function openNode() {
         open.current = true;
     }
+
+    export function toggleNode() {
+        open.current = !open.current;
+    }
 </script>
 
 <Collapsible.Root bind:open={open.current} class={props.class}>

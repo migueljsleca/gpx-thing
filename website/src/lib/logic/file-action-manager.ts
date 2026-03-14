@@ -3,6 +3,7 @@ import { liveQuery } from 'dexie';
 import type { GPXFile } from 'gpx';
 import { applyPatches, produceWithPatches, type Patch, type WritableDraft } from 'immer';
 import { GPXFileStateCollectionObserver } from '$lib/logic/file-state';
+import { scheduleLocalLibrarySync } from '$lib/local-library-sync';
 import {
     derived,
     get,
@@ -152,16 +153,21 @@ export class FileActionManager {
         selection.updateFiles(updatedFiles, deletedFileIds);
 
         // @ts-ignore
-        return this._db.transaction('rw', this._db.fileids, this._db.files, async () => {
-            if (updatedFileIds.length > 0) {
-                await this._db.fileids.bulkPut(updatedFileIds, updatedFileIds);
-                await this._db.files.bulkPut(updatedFiles, updatedFileIds);
-            }
-            if (deletedFileIds.length > 0) {
-                await this._db.fileids.bulkDelete(deletedFileIds);
-                await this._db.files.bulkDelete(deletedFileIds);
-            }
-        });
+        return this._db
+            .transaction('rw', this._db.fileids, this._db.files, async () => {
+                if (updatedFileIds.length > 0) {
+                    await this._db.fileids.bulkPut(updatedFileIds, updatedFileIds);
+                    await this._db.files.bulkPut(updatedFiles, updatedFileIds);
+                }
+                if (deletedFileIds.length > 0) {
+                    await this._db.fileids.bulkDelete(deletedFileIds);
+                    await this._db.files.bulkDelete(deletedFileIds);
+                }
+            })
+            .then((result) => {
+                scheduleLocalLibrarySync();
+                return result;
+            });
     }
 
     applyGlobal(callback: (files: Map<string, GPXFile>) => void) {

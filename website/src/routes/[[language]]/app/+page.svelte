@@ -21,6 +21,8 @@
     import { getURLForGoogleDriveFile } from '$lib/components/embedding/embedding';
     import { db } from '$lib/db';
     import { fileStateCollection } from '$lib/logic/file-state';
+    import { hasPersistedLocalAppState, loadLocalLibraryFromRepo } from '$lib/local-library';
+    import { flushLocalLibrarySyncNow } from '$lib/local-library-sync';
 
     const {
         treeFileView,
@@ -31,28 +33,47 @@
         elevationFill,
     } = settings;
 
-    onMount(async () => {
-        settings.connectToDatabase(db);
-        fileStateCollection.connectToDatabase(db).then(() => {
-            let files: string[] = JSON.parse(page.url.searchParams.get('files') || '[]');
-            let ids: string[] = JSON.parse(page.url.searchParams.get('ids') || '[]');
-            let urls: string[] = files.concat(ids.map(getURLForGoogleDriveFile));
+    onMount(() => {
+        const flushOnPageHide = () => {
+            flushLocalLibrarySyncNow();
+        };
 
-            if (urls.length > 0) {
-                let downloads: Promise<File | null>[] = [];
-                urls.forEach((url) => {
-                    downloads.push(
-                        fetch(url)
-                            .then((response) => response.blob())
-                            .then((blob) => new File([blob], url.split('/').pop() ?? ''))
-                    );
-                });
+        void (async () => {
+            settings.connectToDatabase(db);
+            fileStateCollection.connectToDatabase(db).then(async () => {
+                let files: string[] = JSON.parse(page.url.searchParams.get('files') || '[]');
+                let ids: string[] = JSON.parse(page.url.searchParams.get('ids') || '[]');
+                let urls: string[] = files.concat(ids.map(getURLForGoogleDriveFile));
 
-                Promise.all(downloads).then((files) => {
-                    loadFiles(files.filter((file) => file !== null));
-                });
-            }
-        });
+                if (urls.length > 0) {
+                    let downloads: Promise<File | null>[] = [];
+                    urls.forEach((url) => {
+                        downloads.push(
+                            fetch(url)
+                                .then((response) => response.blob())
+                                .then((blob) => new File([blob], url.split('/').pop() ?? ''))
+                        );
+                    });
+
+                    Promise.all(downloads).then((files) => {
+                        loadFiles(files.filter((file) => file !== null));
+                    });
+                } else {
+                    const hasLocalState = await hasPersistedLocalAppState();
+                    if (!hasLocalState) {
+                        await loadLocalLibraryFromRepo();
+                    }
+                }
+            });
+        })();
+
+        window.addEventListener('pagehide', flushOnPageHide);
+        window.addEventListener('beforeunload', flushOnPageHide);
+
+        return () => {
+            window.removeEventListener('pagehide', flushOnPageHide);
+            window.removeEventListener('beforeunload', flushOnPageHide);
+        };
     });
 
     onDestroy(() => {
