@@ -30,6 +30,25 @@ function getFileUrl(path: string) {
     return `${LOCAL_LIBRARY_ROOT}/${normalized}`;
 }
 
+function hasManifestEntries(manifest: LocalLibraryManifest) {
+    const rootEntries = manifest.files ?? [];
+    const folders = manifest.folders ?? [];
+    return rootEntries.length > 0 || folders.length > 0;
+}
+
+async function fetchManifestText() {
+    const response = await fetch(LOCAL_LIBRARY_MANIFEST, { cache: 'no-store' });
+    if (!response.ok) {
+        return undefined;
+    }
+
+    return await response.text();
+}
+
+function parseManifest(manifestText: string) {
+    return JSON.parse(manifestText) as LocalLibraryManifest;
+}
+
 async function fetchManifest() {
     const response = await fetch(LOCAL_LIBRARY_MANIFEST, { cache: 'no-store' });
     if (!response.ok) {
@@ -88,25 +107,56 @@ export async function hasPersistedLocalAppState() {
     );
 }
 
+export async function shouldLoadLocalLibraryFromRepo() {
+    if (!browser) {
+        return false;
+    }
+
+    let manifestText: string | undefined;
+    try {
+        manifestText = await fetchManifestText();
+    } catch {
+        return false;
+    }
+
+    if (!manifestText) {
+        return false;
+    }
+
+    const manifest = parseManifest(manifestText);
+    if (!hasManifestEntries(manifest)) {
+        return false;
+    }
+
+    const hasLocalState = await hasPersistedLocalAppState();
+    if (!hasLocalState) {
+        return true;
+    }
+
+    const storedSignature = (await db.settings.get('localLibrarySignature')) as string | undefined;
+    return storedSignature !== manifestText;
+}
+
 export async function loadLocalLibraryFromRepo() {
     if (!browser) {
         return false;
     }
 
-    let manifest: LocalLibraryManifest | undefined;
+    let manifestText: string | undefined;
     try {
-        manifest = await fetchManifest();
+        manifestText = await fetchManifestText();
     } catch {
         return false;
     }
 
-    if (!manifest) {
+    if (!manifestText) {
         return false;
     }
 
+    const manifest = parseManifest(manifestText);
     const rootEntries = manifest.files ?? [];
     const folders = manifest.folders ?? [];
-    const hasEntries = rootEntries.length > 0 || folders.length > 0;
+    const hasEntries = hasManifestEntries(manifest);
 
     if (!hasEntries) {
         return false;
@@ -140,6 +190,7 @@ export async function loadLocalLibraryFromRepo() {
         settings.folders.set(nextFolders);
         settings.folderOrder.set(nextFolderOrder);
         settings.fileFolders.set(nextFileFolders);
+        await db.settings.put(manifestText, 'localLibrarySignature');
     });
 
     return true;

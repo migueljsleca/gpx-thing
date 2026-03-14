@@ -1,5 +1,6 @@
 import { browser } from '$app/environment';
 import { buildGPX, type GPXFile } from 'gpx';
+import { db } from '$lib/db';
 import { fileStateCollection } from '$lib/logic/file-state';
 import { settings } from '$lib/logic/settings';
 import { get } from 'svelte/store';
@@ -22,6 +23,7 @@ type LocalLibrarySyncPayload = {
 
 let syncTimeout: ReturnType<typeof setTimeout> | undefined;
 let pauseDepth = 0;
+let dirty = false;
 
 function getFilePayload(file: GPXFile, fallbackName: string): LocalLibrarySyncFile {
     const name = file.metadata.name?.trim() || fallbackName;
@@ -71,9 +73,13 @@ async function flushLocalLibrarySync(keepalive = false) {
         return;
     }
 
+    if (!dirty) {
+        return;
+    }
+
     const payload = buildPayload();
 
-    await fetch('/api/local-library', {
+    const response = await fetch('/api/local-library', {
         method: 'POST',
         headers: {
             'content-type': 'application/json',
@@ -81,6 +87,16 @@ async function flushLocalLibrarySync(keepalive = false) {
         keepalive,
         body: JSON.stringify(payload),
     });
+
+    if (!response.ok) {
+        return;
+    }
+
+    const result = (await response.json()) as { manifest?: string; ok: boolean };
+    if (result.manifest !== undefined) {
+        await db.settings.put(result.manifest, 'localLibrarySignature');
+    }
+    dirty = false;
 }
 
 export function scheduleLocalLibrarySync(delay = 300) {
@@ -91,6 +107,8 @@ export function scheduleLocalLibrarySync(delay = 300) {
     if (pauseDepth > 0) {
         return;
     }
+
+    dirty = true;
 
     if (syncTimeout) {
         clearTimeout(syncTimeout);
@@ -104,6 +122,10 @@ export function scheduleLocalLibrarySync(delay = 300) {
 
 export function flushLocalLibrarySyncNow() {
     if (!browser || pauseDepth > 0) {
+        return;
+    }
+
+    if (!dirty) {
         return;
     }
 
@@ -127,4 +149,8 @@ export async function runWithLocalLibrarySyncPaused<T>(callback: () => Promise<T
     } finally {
         pauseDepth = Math.max(0, pauseDepth - 1);
     }
+}
+
+export function markLocalLibrarySyncClean() {
+    dirty = false;
 }

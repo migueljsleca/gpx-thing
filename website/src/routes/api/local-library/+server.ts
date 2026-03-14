@@ -122,18 +122,16 @@ export async function POST({ request }) {
         });
     }
 
-    await writeFile(
-        LOCAL_LIBRARY_MANIFEST,
-        `${JSON.stringify(
-            {
-                files: manifestFiles,
-                folders: manifestFolders,
-            },
-            null,
-            2
-        )}\n`,
-        'utf8'
-    );
+    const manifest = `${JSON.stringify(
+        {
+            files: manifestFiles,
+            folders: manifestFolders,
+        },
+        null,
+        2
+    )}\n`;
 
-    return json({ ok: true });
+    await writeFile(LOCAL_LIBRARY_MANIFEST, manifest, 'utf8');
+
+    return json({ ok: true, manifest });
 }

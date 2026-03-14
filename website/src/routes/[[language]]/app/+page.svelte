@@ -21,7 +21,7 @@
     import { getURLForGoogleDriveFile } from '$lib/components/embedding/embedding';
     import { db } from '$lib/db';
     import { fileStateCollection } from '$lib/logic/file-state';
-    import { hasPersistedLocalAppState, loadLocalLibraryFromRepo } from '$lib/local-library';
+    import { loadLocalLibraryFromRepo, shouldLoadLocalLibraryFromRepo } from '$lib/local-library';
     import { flushLocalLibrarySyncNow } from '$lib/local-library-sync';
 
     const {
@@ -59,8 +59,8 @@
                         loadFiles(files.filter((file) => file !== null));
                     });
                 } else {
-                    const hasLocalState = await hasPersistedLocalAppState();
-                    if (!hasLocalState) {
+                    const shouldLoadRepo = await shouldLoadLocalLibraryFromRepo();
+                    if (shouldLoadRepo) {
                         await loadLocalLibraryFromRepo();
                     }
                 }
